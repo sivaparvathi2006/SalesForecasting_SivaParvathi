@@ -10,6 +10,10 @@ from sklearn.decomposition import PCA
 
 from prophet import Prophet
 
+# -------------------------------------------------
+# PAGE CONFIG
+# -------------------------------------------------
+
 st.set_page_config(
     page_title="Sales Forecasting Dashboard",
     page_icon="📈",
@@ -18,9 +22,9 @@ st.set_page_config(
 
 st.title("📈 Sales Forecasting and Demand Intelligence System")
 
-# -----------------------------
+# -------------------------------------------------
 # LOAD DATA
-# -----------------------------
+# -------------------------------------------------
 
 @st.cache_data
 def load_data():
@@ -38,23 +42,31 @@ def load_data():
     )
 
     df["Year"] = df["Order Date"].dt.year
-
     df["Month"] = df["Order Date"].dt.month
-
     df["Quarter"] = df["Order Date"].dt.quarter
 
     return df
 
 
-df = load_data()
+try:
 
-# -----------------------------
+    df = load_data()
+
+except Exception as e:
+
+    st.error(f"Error loading train.csv:\n\n{e}")
+
+    st.stop()
+
+# -------------------------------------------------
 # SIDEBAR
-# -----------------------------
+# -------------------------------------------------
+
+st.sidebar.title("Navigation")
 
 page = st.sidebar.selectbox(
 
-    "Select Page",
+    "Choose a page",
 
     [
 
@@ -70,16 +82,18 @@ page = st.sidebar.selectbox(
 
 )
 
-# ==================================================
+# ============================================================
 # PAGE 1
-# ==================================================
+# ============================================================
 
 if page == "Sales Overview Dashboard":
 
     st.header("📊 Sales Overview Dashboard")
 
     yearly_sales = df.groupby(
+
         "Year"
+
     )["Sales"].sum().reset_index()
 
     fig1 = px.bar(
@@ -95,8 +109,11 @@ if page == "Sales Overview Dashboard":
     )
 
     st.plotly_chart(
+
         fig1,
+
         use_container_width=True
+
     )
 
     monthly_sales = df.groupby(
@@ -105,7 +122,7 @@ if page == "Sales Overview Dashboard":
 
             key="Order Date",
 
-            freq="M"
+            freq="ME"
 
         )
 
@@ -124,47 +141,62 @@ if page == "Sales Overview Dashboard":
     )
 
     st.plotly_chart(
+
         fig2,
+
         use_container_width=True
+
     )
 
-    region = st.selectbox(
+    col1, col2 = st.columns(2)
 
-        "Select Region",
+    with col1:
 
-        ["All"] + list(
-            df["Region"].unique()
+        region = st.selectbox(
+
+            "Select Region",
+
+            ["All"] + list(df["Region"].unique())
+
         )
 
-    )
+    with col2:
 
-    category = st.selectbox(
+        category = st.selectbox(
 
-        "Select Category",
+            "Select Category",
 
-        ["All"] + list(
-            df["Category"].unique()
+            ["All"] + list(df["Category"].unique())
+
         )
-
-    )
 
     filtered = df.copy()
 
     if region != "All":
 
         filtered = filtered[
+
             filtered["Region"] == region
+
         ]
 
     if category != "All":
 
         filtered = filtered[
+
             filtered["Category"] == category
+
         ]
 
     sales_summary = filtered.groupby(
 
-        ["Region", "Category"]
+        [
+
+            "Region",
+
+            "Category"
+
+        ]
 
     )["Sales"].sum().reset_index()
 
@@ -183,13 +215,16 @@ if page == "Sales Overview Dashboard":
     )
 
     st.plotly_chart(
+
         fig3,
+
         use_container_width=True
+
     )
 
-# ==================================================
+# ============================================================
 # PAGE 2
-# ==================================================
+# ============================================================
 
 elif page == "Forecast Explorer":
 
@@ -199,13 +234,19 @@ elif page == "Forecast Explorer":
 
         "Forecast Type",
 
-        ["Category", "Region"]
+        [
+
+            "Category",
+
+            "Region"
+
+        ]
 
     )
 
     months = st.slider(
 
-        "Forecast Horizon",
+        "Forecast Horizon (Months)",
 
         1,
 
@@ -226,7 +267,9 @@ elif page == "Forecast Explorer":
         )
 
         temp = df[
+
             df["Category"] == selected
+
         ]
 
     else:
@@ -240,7 +283,9 @@ elif page == "Forecast Explorer":
         )
 
         temp = df[
+
             df["Region"] == selected
+
         ]
 
     monthly = temp.groupby(
@@ -249,7 +294,7 @@ elif page == "Forecast Explorer":
 
             key="Order Date",
 
-            freq="M"
+            freq="ME"
 
         )
 
@@ -267,74 +312,103 @@ elif page == "Forecast Explorer":
 
     )
 
-    model = Prophet()
+    try:
 
-    model.fit(
-        prophet_df
-    )
+        with st.spinner(
 
-    future = model.make_future_dataframe(
+            "Training Prophet model..."
 
-        periods=months,
+        ):
 
-        freq="M"
+            model = Prophet()
 
-    )
+            model.fit(
 
-    forecast = model.predict(
-        future
-    )
+                prophet_df
 
-    fig = px.line(
+            )
 
-        forecast,
+            future = model.make_future_dataframe(
 
-        x="ds",
+                periods=months,
 
-        y="yhat",
+                freq="ME"
 
-        title="Forecast"
+            )
 
-    )
+            forecast = model.predict(
 
-    st.plotly_chart(
-        fig,
-        use_container_width=True
-    )
+                future
 
-    st.subheader(
-        "Forecast Table"
-    )
+            )
 
-    st.dataframe(
+        fig = px.line(
 
-        forecast.tail(months)[
+            forecast,
 
-            [
+            x="ds",
 
-                "ds",
+            y="yhat",
 
-                "yhat",
+            title="Sales Forecast"
 
-                "yhat_lower",
+        )
 
-                "yhat_upper"
+        st.plotly_chart(
+
+            fig,
+
+            use_container_width=True
+
+        )
+
+        st.subheader(
+
+            "Forecast Table"
+
+        )
+
+        st.dataframe(
+
+            forecast.tail(
+
+                months
+
+            )[
+
+                [
+
+                    "ds",
+
+                    "yhat",
+
+                    "yhat_lower",
+
+                    "yhat_upper"
+
+                ]
 
             ]
 
-        ]
+        )
 
-    )
+        st.success(
 
-    st.info(
+            "Forecast generated successfully."
 
-        "Model used: Prophet"
+        )
 
-    )
+    except Exception as e:
 
-# ==================================================
+        st.error(
+
+            f"Forecast failed:\n\n{e}"
+
+        )
+
+# ============================================================
 # PAGE 3
-# ==================================================
+# ============================================================
 
 elif page == "Anomaly Report":
 
@@ -380,7 +454,7 @@ elif page == "Anomaly Report":
 
         y="Sales",
 
-        title="Weekly Sales"
+        title="Weekly Sales and Anomalies"
 
     )
 
@@ -426,9 +500,9 @@ elif page == "Anomaly Report":
 
     )
 
-# ==================================================
+# ============================================================
 # PAGE 4
-# ==================================================
+# ============================================================
 
 elif page == "Product Demand Segments":
 
@@ -444,7 +518,7 @@ elif page == "Product Demand Segments":
 
                 key="Order Date",
 
-                freq="M"
+                freq="ME"
 
             )
 
@@ -467,7 +541,9 @@ elif page == "Product Demand Segments":
     )
 
     product_features = product_features.fillna(
+
         0
+
     )
 
     scaler = StandardScaler()
@@ -489,28 +565,38 @@ elif page == "Product Demand Segments":
     )
 
     clusters = kmeans.fit_predict(
+
         scaled
+
     )
 
     pca = PCA(
+
         n_components=2
+
     )
 
     components = pca.fit_transform(
+
         scaled
+
     )
 
-    plot_df = pd.DataFrame({
+    plot_df = pd.DataFrame(
 
-        "PCA1": components[:, 0],
+        {
 
-        "PCA2": components[:, 1],
+            "PCA1": components[:, 0],
 
-        "Cluster": clusters,
+            "PCA2": components[:, 1],
 
-        "Sub-Category": product_features.index
+            "Cluster": clusters,
 
-    })
+            "Sub-Category": product_features.index
+
+        }
+
+    )
 
     fig = px.scatter(
 
@@ -524,7 +610,7 @@ elif page == "Product Demand Segments":
 
         hover_data=["Sub-Category"],
 
-        title="Demand Segments"
+        title="Demand Segmentation"
 
     )
 
@@ -543,5 +629,7 @@ elif page == "Product Demand Segments":
     )
 
     st.dataframe(
+
         plot_df
+
     )
